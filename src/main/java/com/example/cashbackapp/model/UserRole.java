@@ -1,6 +1,6 @@
 package com.example.cashbackapp.model;
 
 public enum UserRole {
-    ADMIN,
+    ADMIN, // Не используется
     USER
 }

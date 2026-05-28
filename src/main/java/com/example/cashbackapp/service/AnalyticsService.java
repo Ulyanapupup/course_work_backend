@@ -13,9 +13,9 @@ import java.util.List;
 @Service
 public class AnalyticsService {
 
-    private final ShoppingListRepository shoppingListRepository;
-    private final CardRepository cardRepository;
-    private final CategoryMappingRepository categoryMappingRepository;
+    private final ShoppingListRepository shoppingListRepository; // Списки покупок и товары
+    private final CardRepository cardRepository; // карты и кешбэки
+    private final CategoryMappingRepository categoryMappingRepository; // Связь категорий
 
     public AnalyticsService(ShoppingListRepository shoppingListRepository,
                             CardRepository cardRepository,
@@ -27,26 +27,34 @@ public class AnalyticsService {
 
     public List<AnalysisResult> analyze(List<Long> listIds, Long userId) {
 
+        // Загружаем все товары из выбранных списков
         List<Item> items = getAllItems(listIds, userId);
 
+        // Определяем дату покупки
         LocalDate purchaseDate = getPurchaseDateFromLists(listIds, userId);
+        // День недели: 1=понедельник, 2=вторник, ...
         Integer weekDay = purchaseDate != null ? purchaseDate.getDayOfWeek().getValue() : null;
 
+        // Результаты анализа (для каждого товара)
         List<AnalysisResult> results = new ArrayList<>();
 
+        // Анализируем каждый товар по отдельности
         for (Item item : items) {
 
+            // Находим все связи категории этого товара с категориями кешбэка
             List<CategoryMapping> mappings = categoryMappingRepository.findByProductCategoryId(item.getCategory().getId());
+            // Загружаем все карты пользователя с их кешбэками
             List<Card> cards = cardRepository.findByUserId(userId);
 
-            double bestPercent = 0;
-            String bestCardName = "Нет подходящей карты";
-            String bestConditionDesc = null;
-            boolean bestIsSpecialActive = false;
+            double bestPercent = 0; // Максимальный процент
+            String bestCardName = "Нет подходящей карты"; // Лучшая карта
+            String bestConditionDesc = null; // Комментарии для особых кешбэков и баллов
+            boolean bestIsSpecialActive = false; // Выбранный особый кешбэк активен?
 
             // Будущие особые кешбэки - только те, которые НЕ активны сейчас
             List<FutureSpecialOffer> futureSpecialOffers = new ArrayList<>();
 
+            // Перебираем все карты и все кешбэки на них
             for (Card card : cards) {
                 for (Cashback cashback : card.getCashbacks()) {
 
@@ -59,13 +67,18 @@ public class AnalyticsService {
                             bestConditionDesc = null;
                             bestIsSpecialActive = false;
                         }
-                        continue;
+                        continue; // Переходим к следующему кешбэку
                     }
 
+                    // Ищем кешбэк по категории
                     for (CategoryMapping mapping : mappings) {
+                        // Проверяем, совпадают ли категории
                         if (cashback.getCategory().getId().equals(mapping.getCashbackCategory().getId())) {
+                            // Вычисляем эффективный процент (с учётом типа кешбэка)
                             double effectivePercent = calculateEffectivePercent(cashback, purchaseDate, weekDay);
+                            // Проверяем, активен ли особый кешбэк сейчас
                             boolean isActiveNow = isSpecialActiveNow(cashback, purchaseDate, weekDay);
+                            // Проверяем, будет ли особый кешбэк активен в будущем (относительно даты покупки)
                             boolean willBeActiveInFuture = isSpecialOfferFuture(cashback, purchaseDate);
 
                             // Запоминаем будущие особые кешбэки - только если НЕ активны сейчас
@@ -83,14 +96,15 @@ public class AnalyticsService {
                                 bestCardName = card.getName();
                                 bestIsSpecialActive = (cashback.getType() == CashbackType.SPECIAL && isActiveNow);
 
+                                // Формируем пояснение в зависимости от типа кешбэка
                                 if (bestIsSpecialActive) {
                                     // Активный особый кешбэк
                                     bestConditionDesc = getSpecialOfferInfo(cashback, effectivePercent, true);
                                 } else if (cashback.getType() == CashbackType.POINTS) {
-                                    // Баллы - показываем пояснение
+                                    // Баллы - показываем конвертацию
                                     bestConditionDesc = getPointsDescription(cashback, effectivePercent);
                                 } else {
-                                    // Обычный кешбэк или будущий особый - НИКАКОГО ОПИСАНИЯ
+                                    // Обычный кешбэк или будущий особый
                                     bestConditionDesc = null;
                                 }
                             }
@@ -114,47 +128,59 @@ public class AnalyticsService {
                 }
             }
 
-            // Если выбранный кешбэк - активный особый, удаляем его из будущих советов
+            // Если выбрали активный особый кешбэк — удаляем будущие советы
+            // (Незачем показывать совет, если уже есть активный выгодный кешбэк)
             if (bestIsSpecialActive) {
                 futureSpecialOffers.clear();
             }
 
+            // Создаём объект результата для этого товара
             AnalysisResult result = new AnalysisResult(
                     item.getName(),
                     item.getCategory().getName(),
                     bestCardName,
                     bestPercent,
-                    bestConditionDesc,
-                    purchaseDate
+                    bestConditionDesc, // Пояснение (если есть)
+                    purchaseDate       // Дата покупки
             );
 
             // Советы по будущим особым кешбэкам - только если не активен сейчас
             String futureAdvice = getFutureSpecialAdvice(futureSpecialOffers, bestPercent);
             result.setFutureSpecialAdvice(futureAdvice);
 
+            // Добавляем результат в общий список
             results.add(result);
         }
         return results;
     }
 
+    // ==================================================================
+    // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ (логика анализа)
+    // ==================================================================
+
     // Проверка, активен ли SPECIAL кешбэк в текущую дату
     private boolean isSpecialActiveNow(Cashback cashback, LocalDate purchaseDate, Integer weekDay) {
+        // Только для SPECIAL кешбэков
         if (cashback.getType() != CashbackType.SPECIAL) return false;
+        // Если дата не указана — особый кешбэк не может быть активен
         if (purchaseDate == null) return false;
 
+        // Кешбэк по дням недели
         if (cashback.getWeekDay() != null) {
             return cashback.getWeekDay().equals(weekDay);
         }
+        // Кешбэк по периоду дат
         if (cashback.getStartDate() != null && cashback.getEndDate() != null) {
             return !purchaseDate.isBefore(cashback.getStartDate()) && !purchaseDate.isAfter(cashback.getEndDate());
         }
+        // Кешбэк на конкретную дату
         if (cashback.getStartDate() != null && cashback.getEndDate() == null) {
             return purchaseDate.equals(cashback.getStartDate());
         }
         return false;
     }
 
-    // Проверка, будет ли SPECIAL кешбэк активен в будущем (относительно ДАТЫ ПОКУПКИ)
+    // Проверка, будет ли SPECIAL кешбэк активен в будущем (относительно даты списка покупок)
     private boolean isSpecialOfferFuture(Cashback cashback, LocalDate purchaseDate) {
         if (purchaseDate == null) return false;
 
@@ -165,7 +191,7 @@ public class AnalyticsService {
             return cashback.getWeekDay() != currentWeekDay;
         }
 
-        // Для периодов и конкретных дат
+        // Для периодов и конкретных дат: если startDate в будущем
         if (cashback.getStartDate() != null) {
             return purchaseDate.isBefore(cashback.getStartDate());
         }
@@ -189,12 +215,12 @@ public class AnalyticsService {
             }
         }
 
+        // Формируем советы (только те, у которых процент >= текущего лучшего)
         List<String> advices = new ArrayList<>();
 
         for (FutureSpecialOffer offer : uniqueOffers) {
             if (offer.percent < currentBestPercent) continue;
 
-            // Просто добавляем совет без сравнения процентов и без повторения процента
             advices.add(String.format("%s: можно получить %s",
                     offer.cardName, offer.info));
         }
@@ -202,8 +228,9 @@ public class AnalyticsService {
         return advices.isEmpty() ? null : String.join(" | ", advices);
     }
 
-    // Информация об особом кешбэке (только для активных, для будущих - без огонька)
+    // Информация об особом кешбэке
     private String getSpecialOfferInfo(Cashback cashback, double percent, boolean isActive) {
+        // По дням недели
         if (cashback.getWeekDay() != null) {
             String[] dayNames = {"", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"};
             if (isActive) {
@@ -212,6 +239,7 @@ public class AnalyticsService {
                 return String.format("%.1f%% по %s", percent, dayNames[cashback.getWeekDay()]);
             }
         }
+        // Период дат
         if (cashback.getStartDate() != null && cashback.getEndDate() != null) {
             if (isActive) {
                 return String.format("%.1f%% в период %s — %s (особый кешбэк)", percent, cashback.getStartDate(), cashback.getEndDate());
@@ -219,6 +247,7 @@ public class AnalyticsService {
                 return String.format("%.1f%% в период %s — %s", percent, cashback.getStartDate(), cashback.getEndDate());
             }
         }
+        // Конкретная дата
         if (cashback.getStartDate() != null) {
             if (isActive) {
                 return String.format("%.1f%% %s (особый кешбэк)", percent, cashback.getStartDate());
@@ -236,39 +265,48 @@ public class AnalyticsService {
                 cashback.getPercent(), conversionRate, effectivePercent);
     }
 
+    // Вычисление эффективного процента
     private double calculateEffectivePercent(Cashback cashback, LocalDate purchaseDate, Integer weekDay) {
         double basePercent = cashback.getPercent();
 
+        // Обычный кешбэк — возвращаем процент как есть
         if (cashback.getType() == CashbackType.REGULAR) {
             return basePercent;
         }
 
+        // Баллы — умножаем процент на курс конвертации
         if (cashback.getType() == CashbackType.POINTS) {
             Double conversion = cashback.getConversionRate();
             if (conversion == null) conversion = 1.0;
             return basePercent * conversion;
         }
 
+        // Особый кешбэк — проверяем активность по дате
         if (cashback.getType() == CashbackType.SPECIAL) {
+            // Дата не указана — особый не работает
             if (purchaseDate == null) return 0;
+            // Проверка по дню недели
             if (cashback.getWeekDay() != null && cashback.getWeekDay().equals(weekDay)) {
                 return basePercent;
             }
+            // Проверка по периоду дат
             if (cashback.getStartDate() != null && cashback.getEndDate() != null) {
                 if (!purchaseDate.isBefore(cashback.getStartDate()) && !purchaseDate.isAfter(cashback.getEndDate())) {
                     return basePercent;
                 }
             }
+            // Проверка по конкретной дате
             if (cashback.getStartDate() != null && cashback.getEndDate() == null) {
                 if (purchaseDate.equals(cashback.getStartDate())) {
                     return basePercent;
                 }
             }
-            return 0;
+            return 0; // Условия не выполнены
         }
         return basePercent;
     }
 
+    // Получить дату списка покупок
     private LocalDate getPurchaseDateFromLists(List<Long> listIds, Long userId) {
         for (Long id : listIds) {
             ShoppingList list = shoppingListRepository.findById(id).orElse(null);
@@ -279,6 +317,7 @@ public class AnalyticsService {
         return null;
     }
 
+    // Получить все товары из выбранного списка покупок
     private List<Item> getAllItems(List<Long> listIds, Long userId) {
         List<Item> items = new ArrayList<>();
         for (Long id : listIds) {
@@ -290,6 +329,7 @@ public class AnalyticsService {
         return items;
     }
 
+    // Преобразовать результат анализа в сущность ReportItem (сохраняется в БД)
     public ReportItem convertToReportItem(AnalysisResult result) {
         ReportItem item = new ReportItem();
         item.setItemName(result.getItemName());
@@ -319,9 +359,9 @@ public class AnalyticsService {
         private String categoryName;
         private String cardName;
         private Double percent;
-        private String conditionDesc;
-        private LocalDate purchaseDate;
-        private String futureSpecialAdvice;
+        private String conditionDesc;        // Пояснение
+        private LocalDate purchaseDate;      // Дата списка
+        private String futureSpecialAdvice;  // Совет о будущих особых кешбэках
 
         public AnalysisResult(String itemName, String categoryName, String cardName,
                               Double percent, String conditionDesc, LocalDate purchaseDate) {

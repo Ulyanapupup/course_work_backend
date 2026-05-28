@@ -16,10 +16,8 @@ public class Category {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    //@NotBlank(message = "Название категории обязательно")
     private String name;
 
-    //@NotNull(message = "Тип категории обязателен")
     @Enumerated(EnumType.STRING)
     private CategoryType type;
 

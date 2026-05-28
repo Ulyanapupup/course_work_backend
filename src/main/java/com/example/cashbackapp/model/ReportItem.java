@@ -20,9 +20,13 @@ public class ReportItem {
     private String cardName;
     private Double percent;
 
+    // Пояснение для активного особого кешбэка или для баллов
+    // @Column(length = 1000) - в БД поле типа VARCHAR(1000) (для длинного текста)
     @Column(length = 1000)
     private String conditionDesc;
 
+    //Совет о будущем выгодном особом кешбэке
+    // @Column(length = 1000) - в БД поле типа VARCHAR(1000)
     @Column(length = 1000)
-    private String futureSpecialAdvice;  // НОВОЕ ПОЛЕ для 💡 советов
+    private String futureSpecialAdvice;
 }

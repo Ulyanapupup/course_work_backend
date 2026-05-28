@@ -29,15 +29,23 @@ public class User {
     @Column(nullable = false)
     private UserRole role;
 
-    // Связи с другими сущностями
+    // Связь с картами пользователя
+    // mappedBy = "user" - поле в классе Card, которое ссылается на этого пользователя
+    // cascade = CascadeType.ALL - при удалении пользователя удалятся и все его карты
     @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<Card> cards = new ArrayList<>();
 
+    // Связь со списками покупок пользователя
+    // mappedBy = "user" - поле в классе ShoppingList, которое ссылается на этого пользователя
+    // cascade = CascadeType.ALL - при удалении пользователя удалятся и все его списки
     @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<ShoppingList> shoppingLists = new ArrayList<>();
 
+    // Связь с отчётами пользователя
+    // mappedBy = "user" - поле в классе AnalyticsReport, которое ссылается на этого пользователя
+    // cascade = CascadeType.ALL - при удалении пользователя удалятся и все его отчёты
     @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<AnalyticsReport> analyticsReports = new ArrayList<>();

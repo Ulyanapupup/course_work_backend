@@ -23,13 +23,17 @@ public class ShoppingList {
     @NotBlank(message = "Название списка обязательно")
     private String name;
 
-    private LocalDate purchaseDate;
+    private LocalDate purchaseDate; // Дата, когда планируется покупка
 
+    // Связь с товарами в списке
+    // JsonManagedReference - управляемая сторона при JSON-сериализации
+    // mappedBy = "shoppingList" - поле в классе Item, которое ссылается на этот список
+    // cascade = CascadeType.ALL - при сохранении/удалении списка, товары тоже сохраняются/удаляются
+    // orphanRemoval = true - если товар удалён из списка, он удаляется из БД
     @JsonManagedReference
     @OneToMany(mappedBy = "shoppingList", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Item> items = new ArrayList<>();
 
-    // НОВОЕ ПОЛЕ: связь с пользователем
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User user;

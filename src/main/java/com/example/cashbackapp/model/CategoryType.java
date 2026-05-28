@@ -1,6 +1,6 @@
 package com.example.cashbackapp.model;
 
 public enum CategoryType {
-    PRODUCT,
-    CASHBACK
+    PRODUCT, // Для товаров
+    CASHBACK // Для кешбэков
 }

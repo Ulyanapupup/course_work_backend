@@ -22,8 +22,8 @@ public class AnalyticsReport {
     private String name;
     private LocalDateTime createdAt;
 
-    private String listName;  // НОВОЕ ПОЛЕ
-    private LocalDate purchaseDate;  // НОВОЕ ПОЛЕ
+    private String listName;
+    private LocalDate purchaseDate;
 
     @ElementCollection
     private List<Long> selectedListIds = new ArrayList<>();
